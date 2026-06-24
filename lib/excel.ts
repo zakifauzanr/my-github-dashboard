@@ -55,8 +55,8 @@ export async function generateTimesheet(month: number, year: number, commits: Co
       possibleDay = val;
     } else if (typeof val === 'string') {
       possibleDay = parseInt(val);
-    } else if (val && typeof val === 'object' && 'result' in (val as any)) {
-      const result = (val as any).result;
+    } else if (val && typeof val === 'object' && 'result' in val) {
+      const result = (val as { result: unknown }).result;
       possibleDay = typeof result === 'number' ? result : parseInt(String(result));
     } else if (val instanceof Date) {
       possibleDay = val.getDate();

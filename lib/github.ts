@@ -8,6 +8,10 @@ export interface CommitData {
   date: string;
   message: string;
   repo: string;
+  sha?: string;
+  additions?: number;
+  deletions?: number;
+  changedFiles?: number;
 }
 
 export async function fetchUserCommits(month: number, year: number) {

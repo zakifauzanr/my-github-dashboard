@@ -18,8 +18,8 @@ export async function POST(req: NextRequest) {
         'Content-Disposition': `attachment; filename=Timesheet_${month}_${year}.xlsx`,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Export error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
   }
 }
