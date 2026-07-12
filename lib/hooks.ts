@@ -60,6 +60,7 @@ export function useUrlParams() {
       type: params.get('type') || null,
       repo: params.get('repo') || null,
       q: params.get('q') || null,
+      tab: params.get('tab') || null,
     };
   }, []);
 
@@ -69,6 +70,7 @@ export function useUrlParams() {
     type?: string;
     repo?: string;
     q?: string;
+    tab?: string;
   }) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
