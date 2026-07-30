@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Download, Terminal, Loader2, RefreshCw, Clock, GitCommit, Workflow } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Download, Loader2, RefreshCw, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { CommitData } from '@/lib/github';
 import { WorkflowRun, ActionsSummary } from '@/lib/actions';
 import { classifyCommit } from '@/lib/analytics';
-import { getCachedCommits, setCachedCommits, getTimeSince, useUrlParams } from '@/lib/hooks';
+import { getCachedCommits, setCachedCommits, getTimeSince } from '@/lib/hooks';
 import StatsCards from '@/components/StatsCards';
 import CommitsTrendChart from '@/components/CommitsTrendChart';
 import RepoDistributionChart from '@/components/RepoDistributionChart';
@@ -30,20 +31,14 @@ import CiCdFilterBar from '@/components/cicd/CiCdFilterBar';
 type TabType = 'commits' | 'cicd';
 
 export default function Home() {
-  const { getParamsFromUrl, setParamsToUrl } = useUrlParams();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const urlMonth = searchParams.get('month');
+  const urlYear = searchParams.get('year');
 
-  const [activeTab, setActiveTab] = useState<TabType>(() => {
-    const urlParams = getParamsFromUrl();
-    return (urlParams?.tab as TabType) || 'commits';
-  });
-  const [month, setMonth] = useState(() => {
-    const urlParams = getParamsFromUrl();
-    return urlParams?.month || new Date().getMonth() + 1;
-  });
-  const [year, setYear] = useState(() => {
-    const urlParams = getParamsFromUrl();
-    return urlParams?.year || new Date().getFullYear();
-  });
+  const activeTab: TabType = (urlTab as TabType) || 'commits';
+  const [month, setMonth] = useState(() => urlMonth ? parseInt(urlMonth) : new Date().getMonth() + 1);
+  const [year, setYear] = useState(() => urlYear ? parseInt(urlYear) : new Date().getFullYear());
   const [commits, setCommits] = useState<CommitData[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -60,32 +55,17 @@ export default function Home() {
   const [cicdFilterWorkflow, setCicdFilterWorkflow] = useState('all');
   const [cicdSearchQuery, setCicdSearchQuery] = useState('');
 
-  const [filterType, setFilterType] = useState(() => {
-    const urlParams = getParamsFromUrl();
-    return urlParams?.type || 'all';
-  });
-  const [filterRepo, setFilterRepo] = useState(() => {
-    const urlParams = getParamsFromUrl();
-    return urlParams?.repo || 'all';
-  });
-  const [searchQuery, setSearchQuery] = useState(() => {
-    const urlParams = getParamsFromUrl();
-    return urlParams?.q || '';
-  });
+  const [filterType, setFilterType] = useState('all');
+  const [filterRepo, setFilterRepo] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Update URL params when filters change
+  // Load cache on mount
+  const initDone = useRef(false);
   useEffect(() => {
-    setParamsToUrl({ month, year, type: filterType, repo: filterRepo, q: searchQuery, tab: activeTab });
-  }, [month, year, filterType, filterRepo, searchQuery, activeTab, setParamsToUrl]);
-
-  // Try load from cache on mount
-  const initialLoadDone = useRef(false);
-  useEffect(() => {
-    if (initialLoadDone.current) return;
-    initialLoadDone.current = true;
+    if (initDone.current) return;
+    initDone.current = true;
     const cached = getCachedCommits(month, year);
     if (cached) {
-      // Use a microtask to avoid setState-in-effect lint error
       Promise.resolve().then(() => {
         setCommits(cached.data);
         setLastFetched(cached.timestamp);
@@ -93,6 +73,24 @@ export default function Home() {
       });
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Update URL params when filters change
+  const updateUrl = useCallback((updates: Record<string, string | number>) => {
+    const url = new URL(window.location.href);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '' && value !== 'all') {
+        url.searchParams.set(key, String(value));
+      } else {
+        url.searchParams.delete(key);
+      }
+    });
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
+  useEffect(() => {
+    if (!initDone.current) return;
+    updateUrl({ month, year, type: filterType, repo: filterRepo, q: searchQuery, tab: activeTab });
+  }, [month, year, filterType, filterRepo, searchQuery, activeTab, updateUrl]);
 
   const uniqueTypes = useMemo(() => {
     const types = new Set(commits.map(c => classifyCommit(c.message)));
@@ -229,17 +227,14 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white p-6 lg:p-8 font-sans">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-[1600px] mx-auto space-y-6">
         {/* Header */}
         <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-blue-600 rounded-2xl shadow-[0_0_20px_rgba(37,99,235,0.4)]">
-              <Terminal className="w-8 h-8 text-white" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight">GitHub Dashboard</h1>
-              <p className="text-zinc-500">Monitor your development activity and productivity</p>
-            </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
+              {activeTab === 'commits' ? 'Commit Activity' : 'CI/CD Pipelines'}
+            </h1>
+            <p className="text-sm text-zinc-500">Monitor your development activity and productivity</p>
           </div>
 
           <div className="flex items-center gap-3 bg-zinc-900/50 p-2 rounded-xl border border-zinc-800">
@@ -289,32 +284,6 @@ export default function Home() {
             </button>
           </div>
         </header>
-
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-1 bg-zinc-900/30 p-1 rounded-xl border border-zinc-800 w-fit">
-          <button
-            onClick={() => setActiveTab('commits')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-sm transition-all ${
-              activeTab === 'commits'
-                ? 'bg-blue-600 text-white shadow-[0_0_15px_rgba(37,99,235,0.3)]'
-                : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50'
-            }`}
-          >
-            <GitCommit className="w-4 h-4" />
-            Commit Activity
-          </button>
-          <button
-            onClick={() => setActiveTab('cicd')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-sm transition-all ${
-              activeTab === 'cicd'
-                ? 'bg-blue-600 text-white shadow-[0_0_15px_rgba(37,99,235,0.3)]'
-                : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50'
-            }`}
-          >
-            <Workflow className="w-4 h-4" />
-            CI/CD Pipelines
-          </button>
-        </div>
 
         {/* Loading State */}
         {loading && (
